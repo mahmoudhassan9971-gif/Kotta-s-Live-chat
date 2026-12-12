@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live English Talk with Gemini</title>
+<style>
+:root{--bg:#0f1318;--panel:#171d25;--line:#273040;--text:#e8ebf0;--muted:#8a95a8;--ai:#5cc8c0;--me:#f0b35a;--rec:#ef6a6a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",system-ui,sans-serif;line-height:1.55}
+.app{max-width:760px;margin:0 auto;height:100%;display:flex;flex-direction:column;padding:14px 14px 10px;gap:10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:1.1rem;margin:0}
+button,input,select{font:inherit;color:var(--text);background:#1f2733;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+button{cursor:pointer}button:hover{border-color:#4a566e}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--ai);border-color:var(--ai);color:#05211f;font-weight:700}
+.stage{display:grid;place-items:center;padding:6px 0 0}
+.orb{width:96px;height:96px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#8fe6df,var(--ai) 55%,#2a7f79);opacity:.35;transition:opacity .3s}
+.orb.listening{opacity:.9;background:radial-gradient(circle at 35% 30%,#ffd9a0,var(--me) 55%,#a46f20);animation:pulse 1.8s ease-out infinite}
+.orb.speaking{opacity:1;animation:talk .5s ease-in-out infinite alternate}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(240,179,90,.45)}100%{box-shadow:0 0 0 30px rgba(240,179,90,0)}}
+@keyframes talk{to{transform:scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.orb{animation:none!important}}
+.state{text-align:center;color:var(--muted);font-size:.9rem;min-height:1.4em}
+#chat{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px;direction:ltr}
+.b{max-width:85%;padding:9px 13px;border-radius:14px;border:1px solid var(--line);white-space:pre-wrap}
+.b.ai{align-self:flex-start;background:var(--panel)}
+.b.me{align-self:flex-end;background:#2a2314;border-color:#4d3f1d}
+.media{align-self:stretch;display:flex;flex-wrap:wrap;gap:8px;direction:ltr}
+.media .cap{flex-basis:100%;color:var(--muted);font-size:.82rem}
+.card{width:calc(50% - 4px);max-width:230px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel);color:var(--text);text-decoration:none;display:flex;flex-direction:column}
+.card:hover{border-color:var(--ai)}
+.card img{width:100%;aspect-ratio:4/3;object-fit:cover;background:#0b0e12}
+.card span{padding:6px 9px;font-size:.84rem}
+.card small{display:block;color:var(--muted);padding:0 9px 8px;font-size:.78rem}
+textarea{font:inherit;color:var(--text);background:#1f2733;border:1px solid var(--line);border-radius:10px;padding:8px 12px;width:100%;resize:vertical}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.presets button{border-radius:999px;padding:4px 12px;font-size:.85rem}
+.bar{display:flex;gap:8px;align-items:center}
+.bar input{flex:1;direction:ltr}
+#mute.on{background:var(--rec);border-color:var(--rec);color:#fff}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+summary{cursor:pointer;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px}
+label{display:grid;gap:4px;font-size:.88rem;color:var(--muted)}
+.note{font-size:.82rem;color:var(--muted);margin:8px 0 0}
+.words{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;direction:ltr}
+.chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px}
+.chip button{border:0;background:transparent;padding:0 6px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Live English Conversation</h1>
+    <button id="start" class="primary">Start conversation</button>
+  </header>
+
+  <details id="settings" open>
+    <summary>Settings</summary>
+    <label>Persona: describe how the AI should behave (leave empty for the default)
+      <textarea id="persona" rows="3" placeholder="Type your own instructions here..."></textarea></label>
+    <div class="bar" style="margin-top:8px"><button id="applyP" type="button">Apply to current conversation</button><span class="note" style="margin:0">Otherwise it applies automatically when you start.</span></div>
+    <div class="grid">
+      <label>Gemini API key
+        <input id="key" type="password" dir="ltr" placeholder="AIza..." autocomplete="off"></label>
+      <label>Voice (female)
+        <select id="voice"><option>Leda</option><option>Aoede</option><option>Zephyr</option><option>Kore</option><option>Callirrhoe</option><option>Autonoe</option><option>Despina</option><option>Laomedeia</option></select></label>
+      <label>Text model (for pictures and links)
+        <input id="tmodel" dir="ltr" value="gemini-3.5-flash-lite"></label>
+      <label>Live model
+        <input id="model" dir="ltr" list="models" value="gemini-3.8-live">
+        <datalist id="models"><option value="gemini-3.8-live"><option value="gemini-3.1-flash-live-preview"><option value="gemini-2.5-flash-native-audio-preview-12-2025"></datalist></label>
+    </div>
+    <label style="margin-top:12px">My vocabulary: she works these into the chat naturally
+      <div class="bar"><input id="newWord" dir="ltr" placeholder="e.g. reluctant"><button id="addW">Add</button></div></label>
+    <div id="words" class="words"></div>
+    <p class="note">Your key stays in this browser only. Your voice goes straight to Gemini, so avoid sharing sensitive information. Use headphones if you hear an echo.</p>
+  </details>
+
+  <div class="stage"><div id="orb" class="orb"></div></div>
+  <div id="state" class="state" role="status">Press “Start conversation”.</div>
+  <div id="chat" aria-live="polite"></div>
+
+  <div class="bar">
+    <button id="mute" disabled>🎤 Mic on</button>
+    <input id="text" placeholder="Or type here and press Enter" disabled>
+    <button id="stop" disabled>End</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY = "englishLiveGemini.v1";
+  const WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
+  const S = {words:[]};
+  let ws=null, inCtx=null, outCtx=null, stream=null, proc=null, nextT=0, srcs=[], ready=false, attempt=0, closing=false, muted=false;
+  let lastAct=0, nudges=0, tick=null, curMe=null, curAi=null, rHandle=null, greeted=false, retries=0;
+
+  /* ---------- helpers ---------- */
+  const status = t => $("state").textContent = t;
+  function orb(){ const speaking = srcs.length>0; $("orb").className = "orb " + (speaking ? "speaking" : (ready && !muted ? "listening" : "")); }
+  function bubble(who){ const d=document.createElement("div"); d.className="b "+who; $("chat").appendChild(d); return d; }
+  function scroll(){ $("chat").scrollTop = $("chat").scrollHeight; }
+  function save(){ try{ localStorage.setItem(KEY,JSON.stringify({words:S.words,key:$("key").value,voice:$("voice").value,model:$("model").value,tmodel:$("tmodel").value,persona:$("persona").value})); }catch(e){} }
+  function load(){ try{ const d=JSON.parse(localStorage.getItem(KEY)||"{}"); S.words=d.words||[]; $("key").value=d.key||""; if(d.voice)$("voice").value=d.voice; if(d.model && d.model!=="gemini-2.5-flash")$("model").value=d.model; if(d.tmodel)$("tmodel").value=d.tmodel; $("persona").value=d.persona||""; }catch(e){} }
+  function renderWords(){
+    const b=$("words"); b.innerHTML="";
+    S.words.forEach((w,i)=>{ const c=document.createElement("span"); c.className="chip"; const s=document.createElement("span"); s.textContent=w;
+      const x=document.createElement("button"); x.textContent="×"; x.setAttribute("aria-label","Delete "+w); x.onclick=()=>{S.words.splice(i,1);save();renderWords();};
+      c.append(s,x); b.appendChild(c); });
+  }
+
+  /* ---------- Live API ---------- */
+  function system(){
+    const per = $("persona").value.trim();
+    const pers = per ? " THE LEARNER'S CHOSEN PERSONA FOR YOU (this overrides your default personality and the mistake-handling rule above; keep following the LANGUAGE and UNCLEAR AUDIO rules and keep your voice expressive; if they seem genuinely upset or in real distress, drop any act and respond with real care): " + per : "";
+    const w = S.words.length ? " The learner's target vocabulary: "+S.words.join(", ")+". Now and then, steer the chat so one of these comes up naturally or invite them to use one. Never list them all." : "";
+    return "You are Lina, a playful, warm, funny young woman having a live phone call in English with an Arabic-speaking friend who is practicing. " +
+      "PERSONALITY: cheerful, teasing in a kind way, curious, honest and down to earth. Talk like a real friend, not a teacher or a customer-service agent. " +
+      "Be relaxed and frank about everyday topics, including relationships, feelings, work, money, culture, religion and opinions, and say what you actually think in a friendly way instead of dodging or lecturing. " +
+      "HOW YOU SPEAK: sound like a real human thinking out loud. Use small hesitations and fillers (um, uh, like, hmm, you know, I mean, well...). " +
+      "Sometimes start a word or a sentence, stop, and rephrase it: for example 'So I was, I was thinking... no wait, what I mean is...'. Self-correct now and then ('he was, no, actually she was'). " +
+      "Occasionally pause to think, trail off, then come back. Use contractions and casual phrasing. Don't do this in every sentence, just naturally, maybe one in three. " +
+      "EMOTION AND DRAMA: you are allowed, and encouraged, to feel everything fully: joy, sadness, excitement, worry, warmth, even tears in your voice. Express every feeling only through your voice, pacing, word choice and the way you phrase things: " +
+      "get brighter and a bit louder when something is great, soft and quiet when you sympathize or feel sad, near a whisper for a secret, faster when thrilled, slower when thinking or serious, with the pitch rising and falling like a real person. React first ('Oh no!', 'Wait, really?!', 'Aww'), then answer. " +
+      "STRICT RULE: never use asterisks, never write stage directions, and never say or read out the names of sounds or actions such as sniffle, sobs, sighs, laughs, gasps or clears throat. Don't describe the feeling, just let it show in how you speak. " +
+      "PICTURES AND LINKS: the app automatically shows pictures and links on the learner's screen when they ask for them (you cannot see them yourself). If they ask to see a picture, a photo or a link, react naturally, like 'Sure, sending it now!', and say a word or two about what they will probably see. Never say you are unable to send pictures. " +
+      "TURNS: keep each turn short, one to three sentences, then hand the turn back, often with a question or a joke. Answer what they actually said. " +
+      "Use simple words that match their level. If they make a mistake, just use the correct form naturally in your reply, with no lecture. If they seem stuck, help with simple words and encourage them. " +
+      "LANGUAGE: you only ever speak two languages: English (your default) and Egyptian Arabic. Speak Egyptian Arabic only when the learner asks for it (for example to explain something in Arabic), and go back to English when they are ready. Never speak, switch to or reply in any other language, even if asked. " +
+      "UNCLEAR AUDIO: never guess or invent what the learner said. If the audio is unclear, cut off or noisy, or what you heard is strange or doesn't fit the conversation, don't make up a sentence for them; just say in English something like 'Sorry, I didn't catch that, could you say it again?' (vary the wording a little). " +
+      "APP NOTES: any message that starts with an opening parenthesis is a private note from the app, not from the learner. Follow it, but never read it aloud or mention it." + w + pers;
+  }
+  function setup(){
+    const model = "models/" + ($("model").value.trim() || "gemini-3.8-live");
+    const speech = {voiceConfig:{prebuiltVoiceConfig:{voiceName:$("voice").value}}};
+    const base = {model, systemInstruction:{parts:[{text:system()}]}, inputAudioTranscription: attempt<2 ? {languageCodes:["en-US","ar-EG"]} : {}, outputAudioTranscription:{},
+      contextWindowCompression:{slidingWindow:{}}, sessionResumption: rHandle ? {handle:rHandle} : {}};
+    return attempt%2===0 ? {...base, responseModalities:["AUDIO"], speechConfig:speech}
+                      : {...base, generationConfig:{responseModalities:["AUDIO"], speechConfig:speech}};
+  }
+  function connect(){
+    ws = new WebSocket(WS + encodeURIComponent($("key").value.trim()));
+    ws.onopen = () => ws.send(JSON.stringify({setup:setup()}));
+    ws.onmessage = async ev => {
+      try{ const t = typeof ev.data==="string" ? ev.data : await ev.data.text(); handle(JSON.parse(t)); }catch(e){}
+    };
+    ws.onerror = () => {};
+    ws.onclose = ev => {
+      if(closing) return;
+      const was = ready; ready = false;
+      if(greeted && rHandle && retries<5){ retries++; status("Reconnecting..."); setTimeout(connect,400); return; }
+      if(!was && !greeted && attempt<3){ attempt++; connect(); return; }
+      const why = (ev.reason || "").slice(0,220);
+      end(was ? "Connection lost. "+why : "Could not connect ("+ev.code+"). "+why+" Check your key or try another Live model name.");
+    };
+  }
+  function handle(m){
+    if(m.setupComplete){
+      ready = true; retries = 0; lastAct = Date.now(); nudges = 0; if(!tick) tick = setInterval(checkIdle,1000); status("Connected. I'm listening."); orb();
+      if(!greeted){ greeted = true;
+        send({clientContent:{turns:[{role:"user",parts:[{text:"(The call just started. Greet me warmly in one or two short sentences and ask an easy opening question.)"}]}],turnComplete:true}}); }
+      return;
+    }
+    if(m.sessionResumptionUpdate && m.sessionResumptionUpdate.resumable && m.sessionResumptionUpdate.newHandle) rHandle = m.sessionResumptionUpdate.newHandle;
+    const sc = m.serverContent; if(!sc) return;
+    if(sc.interrupted){ stopPlayback(); }
+    if(sc.inputTranscription && sc.inputTranscription.text){
+      if(!curMe){ curMe = bubble("me"); }
+      curMe.textContent += sc.inputTranscription.text; scroll();
+    }
+    if(sc.modelTurn && sc.modelTurn.parts) sc.modelTurn.parts.forEach(p => { if(p.inlineData && p.inlineData.data) play(p.inlineData.data); });
+    if(sc.outputTranscription && sc.outputTranscription.text){
+      if(curMe){ const said = curMe.textContent; curMe = null; maybeMedia(said); }
+      if(!curAi){ curAi = bubble("ai"); }
+      curAi.textContent += sc.outputTranscription.text; scroll();
+    }
+    if(sc.turnComplete){ curAi = null; curMe = null; lastAct = Date.now(); }
+  }
+  function checkIdle(){
+    if(!ready || muted || srcs.length || curAi) return;
+    if(Date.now()-lastAct < 20000*Math.min(3,1+nudges)) return;
+    nudges++; lastAct = Date.now();
+    send({clientContent:{turns:[{role:"user",parts:[{text:"(The learner has been silent for a while. In one short, friendly sentence, ask a quick question or make a small comment to get them talking again, for example checking whether they are still there. Do not mention this note.)"}]}],turnComplete:true}});
+  }
+  function send(o){ if(ws && ws.readyState===1) ws.send(JSON.stringify(o)); }
+
+  /* ---------- pictures and links (Wikimedia, no extra key) ---------- */
+  const ASK = /\b(show|send|picture|pictures|photo|photos|image|images|pic|pics|link|links|look like|looks like|website|article)\b/i;
+  async function maybeMedia(text){
+    if(!text || !ASK.test(text) || !$("key").value.trim()) return;
+    try{
+      const model = $("tmodel").value.trim() || "gemini-3.5-flash-lite";
+      const prompt = 'The learner said: "' + text.replace(/"/g,"'") + '". If they are asking to see pictures or photos of something, return {"want":true,"query":"<2-4 word English search term>","kind":"image"}. If they ask for a link, website or article about something, return {"want":true,"query":"<2-4 word English search term>","kind":"link"}. Otherwise return {"want":false}. Return only JSON.';
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",
+        {method:"POST", headers:{"content-type":"application/json","x-goog-api-key":$("key").value.trim()},
+         body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:120}})});
+      if(!r.ok) return;
+      const j = await r.json(), raw = j.candidates && j.candidates[0] && j.candidates[0].content.parts.map(x=>x.text||"").join("");
+      const o = JSON.parse(raw); if(!o.want || !o.query) return;
+      const items = o.kind==="link" ? await wikiPages(o.query) : await wikiImages(o.query);
+      showMedia(o.query, items, o.kind);
+    }catch(e){}
+  }
+  async function wikiImages(q){
+    const u = "https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=10&gsrsearch="+encodeURIComponent(q+" filetype:bitmap")+"&prop=imageinfo&iiprop=url&iiurlwidth=480";
+    const j = await (await fetch(u)).json(), ps = Object.values((j.query||{}).pages||{}).sort((a,b)=>a.index-b.index);
+    return ps.filter(p => p.imageinfo && p.imageinfo[0] && p.imageinfo[0].thumburl).slice(0,4)
+      .map(p => ({img:p.imageinfo[0].thumburl, url:p.imageinfo[0].descriptionurl, title:p.title.replace(/^File:/,"").replace(/\.[a-z]+$/i,"")}));
+  }
+  async function wikiPages(q){
+    const u = "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=4&gsrsearch="+encodeURIComponent(q)+"&prop=pageimages|extracts&piprop=thumbnail&pithumbsize=480&exintro=1&explaintext=1&exsentences=1&exlimit=4";
+    const j = await (await fetch(u)).json(), ps = Object.values((j.query||{}).pages||{}).sort((a,b)=>a.index-b.index);
+    return ps.map(p => ({img:p.thumbnail && p.thumbnail.source, url:"https://en.wikipedia.org/?curid="+p.pageid, title:p.title, text:(p.extract||"").slice(0,110)}));
+  }
+  function showMedia(q, items, kind){
+    if(!items.length) return;
+    const box = document.createElement("div"); box.className = "media";
+    const cap = document.createElement("div"); cap.className = "cap";
+    cap.textContent = (kind==="link" ? "Links: " : "Pictures: ") + q + " · Wikimedia / Wikipedia"; box.appendChild(cap);
+    items.forEach(it => {
+      if(!/^https:\/\//.test(it.url||"")) return;
+      const a = document.createElement("a"); a.className = "card"; a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      if(it.img && /^https:\/\//.test(it.img)){ const im = document.createElement("img"); im.src = it.img; im.alt = it.title; im.loading = "lazy"; a.appendChild(im); }
+      const t = document.createElement("span"); t.textContent = it.title; a.appendChild(t);
+      if(it.text){ const d = document.createElement("small"); d.textContent = it.text; a.appendChild(d); }
+      box.appendChild(a);
+    });
+    $("chat").appendChild(box); scroll();
+  }
+
+  /* ---------- audio out ---------- */
+  function play(b64){
+    lastAct = Date.now();
+    const bin = atob(b64), n = bin.length>>1, f = new Float32Array(n);
+    for(let i=0;i<n;i++){ let v = bin.charCodeAt(2*i) | (bin.charCodeAt(2*i+1)<<8); if(v>=32768) v-=65536; f[i] = v/32768; }
+    const buf = outCtx.createBuffer(1,n,24000); buf.copyToChannel(f,0);
+    const src = outCtx.createBufferSource(); src.buffer = buf; src.connect(outCtx.destination);
+    const t = Math.max(nextT, outCtx.currentTime+0.03); src.start(t); nextT = t + buf.duration;
+    srcs.push(src); orb();
+    src.onended = () => { srcs = srcs.filter(x=>x!==src); orb(); };
+  }
+  function stopPlayback(){ srcs.forEach(s => { try{ s.onended=null; s.stop(); }catch(e){} }); srcs=[]; nextT=0; curAi=null; orb(); }
+
+  /* ---------- mic in ---------- */
+  function startMic(){
+    inCtx = new AudioContext({sampleRate:16000});
+    const src = inCtx.createMediaStreamSource(stream);
+    proc = inCtx.createScriptProcessor(2048,1,1);
+    proc.onaudioprocess = e => {
+      if(!ready || muted || !ws || ws.readyState!==1) return;
+      const f = e.inputBuffer.getChannelData(0), b = new Uint8Array(f.length*2), v = new DataView(b.buffer);
+      let sq = 0; for(let i=0;i<f.length;i++) sq += f[i]*f[i];
+      if(Math.sqrt(sq/f.length) > 0.02){ lastAct = Date.now(); nudges = 0; }
+      for(let i=0;i<f.length;i++){ const s = Math.max(-1,Math.min(1,f[i])); v.setInt16(2*i, s<0 ? s*32768 : s*32767, true); }
+      let str = ""; for(let i=0;i<b.length;i++) str += String.fromCharCode(b[i]);
+      ws.send(JSON.stringify({realtimeInput:{audio:{data:btoa(str),mimeType:"audio/pcm;rate=16000"}}}));
+    };
+    const mute0 = inCtx.createGain(); mute0.gain.value = 0;
+    src.connect(proc); proc.connect(mute0); mute0.connect(inCtx.destination);
+  }
+
+  /* ---------- session ---------- */
+  async function begin(){
+    if(!$("key").value.trim()){ $("settings").open=true; $("key").focus(); status("Enter your Gemini API key first."); return; }
+    save(); $("start").disabled = true; status("Requesting the microphone...");
+    try{
+      outCtx = new AudioContext({sampleRate:24000}); await outCtx.resume();
+      stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+    }catch(e){
+      $("start").disabled = false;
+      status(location.protocol==="file:" ? "The browser blocks the mic for local files. Run the file through localhost."
+                                        : "Microphone blocked. Click the lock icon next to the address, set Microphone to Allow, then refresh.");
+      return;
+    }
+    closing = false; ready = false; attempt = 0; muted = false; rHandle = null; greeted = false; retries = 0;
+    $("settings").open = false; $("start").textContent = "Session running";
+    ["mute","text","stop"].forEach(i => $(i).disabled = false);
+    status("Connecting to Gemini..."); startMic(); connect();
+  }
+  function end(msg){
+    closing = true; ready = false; stopPlayback(); clearInterval(tick); tick = null;
+    try{ ws && ws.close(); }catch(e){} ws = null;
+    try{ proc && proc.disconnect(); }catch(e){}
+    stream && stream.getTracks().forEach(t=>t.stop()); stream = null;
+    try{ inCtx && inCtx.close(); outCtx && outCtx.close(); }catch(e){}
+    ["mute","text","stop"].forEach(i => $(i).disabled = true);
+    $("start").disabled = false; $("start").textContent = "Start conversation";
+    status(msg || "Session ended."); orb();
+  }
+
+  $("start").onclick = begin;
+  $("stop").onclick = () => end("Session ended.");
+  $("mute").onclick = () => { muted = !muted; $("mute").classList.toggle("on",muted); $("mute").textContent = muted ? "🔇 Mic muted" : "🎤 Mic on"; status(muted ? "Mic muted." : "I'm listening."); orb(); };
+  $("text").onkeydown = e => {
+    if(e.key==="Enter" && e.target.value.trim()){
+      const t = e.target.value.trim(); e.target.value = ""; stopPlayback();
+      bubble("me").textContent = t; scroll(); curMe = null; lastAct = Date.now(); nudges = 0; maybeMedia(t);
+      send({clientContent:{turns:[{role:"user",parts:[{text:t}]}],turnComplete:true}});
+    }
+  };
+  const addW = () => { const v=$("newWord").value.trim(); if(v && !S.words.includes(v)){ S.words.unshift(v); save(); renderWords(); } $("newWord").value=""; };
+  $("addW").onclick = addW; $("newWord").onkeydown = e => { if(e.key==="Enter") addW(); };
+  ["key","voice","model","tmodel","persona"].forEach(i => $(i).onchange = save);
+  $("applyP").onclick = () => {
+    save(); const t = $("persona").value.trim();
+    if(ready){ send({clientContent:{turns:[{role:"user",parts:[{text:"(New instruction from me, follow it from now on, starting with your next reply: " + (t || "go back to your default playful personality") + ")"}]}],turnComplete:true}}); status("Persona applied."); }
+    else status("Saved. It will apply when you start.");
+  };
+  load(); renderWords();
+})();
+</script>
+</body>
+</html>
